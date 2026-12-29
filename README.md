@@ -1,7 +1,8 @@
 # ⚗️ ChemCopilot — AI Chemical Process Engineering Assistant
 
-![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.12+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-1.35-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)
+![Groq](https://img.shields.io/badge/Groq-Inference-F55036?style=for-the-badge)
 ![NVIDIA NIM](https://img.shields.io/badge/NVIDIA_NIM-LLaMA_3.3_70B-76B900?style=for-the-badge&logo=nvidia&logoColor=white)
 ![FAISS](https://img.shields.io/badge/FAISS-Vector_Search-0467DF?style=for-the-badge&logo=meta&logoColor=white)
 ![LangChain](https://img.shields.io/badge/LangChain-0.2-1C3C3C?style=for-the-badge)
@@ -24,7 +25,7 @@
 | Feature | Description |
 |---------|-------------|
 | 📚 **RAG Pipeline** | Ingest ChemE textbooks as PDFs → chunk → embed → FAISS vector search |
-| 🧮 **Built-in Calculators** | Fluidization (Umf, Ut), Heat Exchangers (LMTD, area), Reactor Design (CSTR/PFR) |
+| 🧮 **Built-in Calculators** | 3 interactive UI calculators: Fluidization (`Umf`, `Ut`), Heat Exchangers (`LMTD`, area), Reactor Design (`CSTR`/`PFR`), plus a `mass_balance.py` helper module |
 | 💬 **Multi-turn Chat** | Persistent conversation history with context-aware follow-ups |
 | 📐 **LaTeX Rendering** | Automatic rendering of equations in responses via `st.markdown()` |
 | 🔍 **Topic Filtering** | Filter RAG retrieval by fluidization, heat transfer, reactor design, etc. |
@@ -37,14 +38,14 @@
 ## 🚀 Setup Instructions
 
 ### Prerequisites
-- Python 3.10+
-- An [NVIDIA NIM API key](https://build.nvidia.com/) (free tier available)
+- Python 3.10+ (Docker uses Python 3.12)
+- A [Groq API key](https://console.groq.com/) (primary, dynamic model resolution) **or** an [NVIDIA NIM API key](https://build.nvidia.com/) (fallback)
 
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/your-username/chemcopilot.git
-cd chemcopilot
+git clone https://github.com/chandrakant1212/ChemCopilot.git
+cd ChemCopilot
 ```
 
 ### 2. Install dependencies
@@ -57,7 +58,7 @@ pip install -r requirements.txt
 
 ```bash
 cp .env.example .env
-# Edit .env and add your NVIDIA NIM API key
+# Edit .env and set GROQ_API_KEY (recommended) or NVIDIA_NIM_API_KEY
 ```
 
 ### 4. Add your textbooks
@@ -75,10 +76,12 @@ python -m ingest.build_index
 ```
 
 This will:
-1. Extract text from all PDFs in `sample_docs/`
-2. Chunk text into ~800-character segments with topic tagging
-3. Embed chunks using `all-mpnet-base-v2` (~420 MB download on first run)
-4. Save the FAISS index to `knowledge_base/`
+1. Extract text from PDFs in `sample_docs/` (default: 5 core books; use `--all` for all PDFs or `--pdf <name>` for one)
+2. Chunk text into `chunk_size=1200` character segments (`overlap=200`) with topic tagging
+3. Embed chunks using `sentence-transformers/all-MiniLM-L6-v2` (~90 MB download on first run, 384-dim, CPU)
+4. Incrementally merge batches and save checkpoints every 10 batches to `knowledge_base/`
+
+The committed Git LFS knowledge base contains **54,514 vector chunks** (`IndexFlatL2`, 384-dim) indexed across **11 chemical engineering textbooks** (~83.7 MB `index.faiss` + ~48.5 MB `index.pkl` ≈ 132 MB total).
 
 ### 6. Run the application
 
@@ -150,10 +153,10 @@ chemcopilot/
 
 | Component | Technology |
 |-----------|-----------|
-| **LLM** | Meta LLaMA 3.3 70B via NVIDIA NIM |
-| **Embeddings** | `all-MiniLM-L6-v2` (sentence-transformers) |
-| **Vector Store** | FAISS (CPU) |
-| **Orchestration** | LangChain 0.2 |
+| **LLM** | Groq API (primary, dynamic model selection including `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, `llama-3.3-70b-versatile`, `llama-3.1-8b-instant`) with NVIDIA NIM fallback (`meta/llama-3.3-70b-instruct`) via `openai` SDK |
+| **Embeddings** | `sentence-transformers/all-MiniLM-L6-v2` (384-dim, CPU) |
+| **Vector Store** | FAISS (`IndexFlatL2`, 54,514 chunks, ~132 MB across `index.faiss` + `index.pkl`) |
+| **Retrieval & Chunking** | LangChain (`RecursiveCharacterTextSplitter`, `HuggingFaceEmbeddings`, `FAISS` MMR search `fetch_k=20, k=6`) |
 | **Frontend** | Streamlit 1.35 |
 | **Visualization** | Plotly 5.22 |
 | **PDF Parsing** | pypdf 4.2 |
